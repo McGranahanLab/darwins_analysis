@@ -61,7 +61,7 @@ recomputed, plus `pred_CN_A_original`, `pred_CN_B_original`, `corrected`),
 `ccd_corrected.tsv` (Piotr, 2026-12-02): ALPACA's clone copy number diversity per tumour, computed on the
 corrected copy number (`ccd`) and on the original ALPACA values (`ccd_original`), with `ccd_delta`,
 `tumour_corrected`, `n_clones` and the most different clone pair. CCD = the largest Euclidean distance
-between two clones' allele-specific CN vectors over all segments (not length-weighted). `apc/ccd.py` is a port
+between two clones' allele-specific CN vectors over all segments (not length-weighted; chromosomes as sanitised by tx_data, X/Y included). `apc/ccd.py` is a port
 of ALPACA-model `calculate_ccd` (`alpaca ccd`, 79cf12d); `tests/test_ccd.py` checks it matches ALPACA to 1e-9
 on a tx_data build (set `ALPACA_SRC` and `TX_DATA_DIR`). tx_data reads it as `alpaca_ccd_corrected`.
 

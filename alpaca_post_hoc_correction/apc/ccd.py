@@ -1,7 +1,7 @@
 """Clone copy number diversity (CCD), a port of ALPACA's `calculate_ccd` (ALPACA-model
 `alpaca/analysis.py`, `alpaca ccd`, commit 79cf12d).
 
-Per tumour: each clone is a vector of its allele-specific copy numbers over all segments (sorted by
+Per tumour (chromosomes as sanitised by tx_data, incl. X/Y): each clone is a vector of its allele-specific copy numbers over all segments (sorted by
 chromosome and start; all pred_CN_A values, then all pred_CN_B values). CCD = the largest Euclidean
 distance between any two clones of the tumour. One clone -> 0. Segments are not length-weighted.
 
@@ -17,10 +17,16 @@ import numpy as np
 import polars as pl
 
 ALLELES = ("pred_CN_A", "pred_CN_B")
+# Chromosome names come sanitised from tx_data (1-22, X, Y, MT; Piotr, 2026-12-02). ALPACA's own
+# calculate_ccd casts the chromosome to int and so rejects X/Y; here they sort after 22. The order only
+# decides how the vectors are laid out (the same for every clone), so the distance is unaffected.
+CHR_ORDER = {str(i): i for i in range(1, 23)} | {"X": 23, "Y": 24, "MT": 25}
+SEGMENT_RE = r"^(?:[1-9]|1[0-9]|2[0-2]|X|Y|MT)_\d+_\d+$"
 
 
 def _tumour_ccd(cn: pl.DataFrame, a: str, b: str) -> tuple[float, str | None, str | None]:
-    cn = cn.with_columns(pl.col("segment").str.split("_").list.get(0).cast(pl.Int64).alias("_chr"),
+    cn = cn.with_columns(pl.col("segment").str.split("_").list.get(0).replace_strict(CHR_ORDER, return_dtype=pl.Int64)
+                         .alias("_chr"),
                          pl.col("segment").str.split("_").list.get(1).cast(pl.Int64).alias("_start"))
     cn = cn.sort("_chr", "_start", "clone")
     clones = cn["clone"].unique(maintain_order=True).to_list()
@@ -41,9 +47,10 @@ def _tumour_ccd(cn: pl.DataFrame, a: str, b: str) -> tuple[float, str | None, st
 
 def ccd(cn: pl.DataFrame, alleles: tuple[str, str] = ALLELES) -> pl.DataFrame:
     """One row per tumour: tumour_id, n_clones, ccd, most_different_clone_1/2."""
-    bad = cn.filter(~pl.col("segment").str.contains(r"^\d+_\d+_\d+$"))
+    bad = cn.filter(~pl.col("segment").str.contains(SEGMENT_RE))
     if bad.height:
-        raise ValueError(f"segment must be 'chromosome_start_end' with a numeric chromosome, e.g. {bad['segment'][0]!r}")
+        raise ValueError("segment must be 'chromosome_start_end' with a tx_data canonical chromosome (1-22, X, Y, MT), "
+                         f"e.g. {bad['segment'][0]!r}")
     rows = []
     for (tid,), g in cn.group_by("tumour_id", maintain_order=True):
         d, c1, c2 = _tumour_ccd(g, *alleles)

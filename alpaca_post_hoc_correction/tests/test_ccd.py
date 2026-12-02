@@ -37,9 +37,12 @@ def test_corrected_vs_original():
     assert r["ccd"] == 0.0 and r["ccd_original"] == 2.0 and r["ccd_delta"] == -2.0 and r["tumour_corrected"]
 
 
-def test_rejects_non_numeric_chromosome():
-    with pytest.raises(ValueError, match="numeric chromosome"):
-        ccd.ccd(_cn([("T1", "X_0_10", "clone1", 1, 0)]))
+def test_sex_chromosomes_accepted_and_unsanitised_rejected():
+    cn = _cn([("T1", "X_0_10", "clone1", 1, 0), ("T1", "1_0_10", "clone1", 1, 1),
+              ("T1", "X_0_10", "clone2", 2, 0), ("T1", "1_0_10", "clone2", 1, 1)])
+    assert ccd.ccd(cn)["ccd"][0] == 1.0
+    with pytest.raises(ValueError, match="canonical chromosome"):
+        ccd.ccd(_cn([("T1", "chrX_0_10", "clone1", 1, 0)]))
 
 
 ALPACA_SRC = Path(os.environ.get("ALPACA_SRC", "/tmp/alpaca_model"))
