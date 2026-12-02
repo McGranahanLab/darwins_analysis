@@ -39,7 +39,7 @@ mutation-count thresholds, so a change to the shared settings (`[wgd]`, `[wgd.pa
 | wgd04 | place GDs with `[wgd.params]`; QC if `[qc].enabled` | `wgd/04_placed/` |
 | wgd05 | per-clone table; GDs below `[wgd].quality_cutoff` rejected | `wgd/05_table/` |
 | wgd07 | cohort report | `wgd/07_report/report.html` |
-| correct | ALPACA post-hoc correction on the filtered calls | `correction/` |
+| correct | ALPACA post-hoc correction on the filtered calls, then ALPACA's CCD (clone copy number diversity) on the corrected copy number (`ccd_corrected.tsv`) | `correction/` |
 
 Every run copies the config to `logs/config.used.toml` and records the darwins_analysis commit; each step
 logs to `logs/<step>.log`.
