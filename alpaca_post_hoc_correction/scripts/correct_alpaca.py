@@ -13,7 +13,8 @@ tumour_id, clone, parent). `--wgd-calls`: the WGD pipeline's step 05 wgd_calls.t
 Writes `<out>/`: alpaca_corrected.parquet (alpaca schema + pred_CN_*_original + corrected),
 wgd_ratios_corrected.tsv (ALPACA's 12-column format), ratio_comparison.tsv, corrections.tsv
 (one row per corrected clone), skipped.tsv, flags.tsv (ALPACA vs calls disagreements left after
-correction: flagged, not fixed), run.json (inputs and counts).
+correction: flagged, not fixed), ccd_corrected.tsv (ALPACA's clone copy number diversity per tumour on the
+corrected copy number, plus the uncorrected value; apc/ccd.py), run.json (inputs and counts).
 """
 
 from __future__ import annotations
@@ -27,7 +28,7 @@ import polars as pl
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from apc import correct  # noqa: E402
+from apc import ccd, correct  # noqa: E402
 
 
 def read_any(p: Path) -> pl.DataFrame:
@@ -50,7 +51,8 @@ def main() -> None:
                       read_any(args.tree), args.min_quality)
     args.out.mkdir(parents=True, exist_ok=True)
     res["alpaca_corrected"].write_parquet(args.out / "alpaca_corrected.parquet")
-    for k in ("wgd_ratios_corrected", "ratio_comparison", "corrections", "skipped", "flags"):
+    res["ccd_corrected"] = ccd.ccd_corrected(res["alpaca_corrected"])
+    for k in ("wgd_ratios_corrected", "ratio_comparison", "corrections", "skipped", "flags", "ccd_corrected"):
         res[k].write_csv(args.out / f"{k}.tsv", separator="\t", null_value="NA")
     cn = res["alpaca_corrected"]
     run = {"inputs": {k: str(getattr(args, k)) for k in ("alpaca", "clone_proportions", "tree", "wgd_calls")},
@@ -59,6 +61,7 @@ def main() -> None:
            if res["corrections"].height else 0,
            "clones_corrected": res["corrections"].height, "rows_changed": int(cn["corrected"].sum()),
            "skipped": res["skipped"].height,
+           "ccd_changed": int((res["ccd_corrected"]["ccd_delta"] != 0).sum()),
            "flags": dict(res["flags"].group_by("flag").len().iter_rows()) if res["flags"].height else {}}
     (args.out / "run.json").write_text(json.dumps(run, indent=2) + "\n")
     print(json.dumps(run, indent=2))
