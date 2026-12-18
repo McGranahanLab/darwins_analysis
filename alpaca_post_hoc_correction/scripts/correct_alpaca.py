@@ -47,8 +47,19 @@ def main() -> None:
     ap.add_argument("--min-quality", type=float, help="correct only tumours whose WGD call quality is at least this")
     ap.add_argument("--out", type=Path, required=True)
     args = ap.parse_args()
-    res = correct.run(read_any(args.alpaca), read_any(args.clone_proportions), read_any(args.wgd_calls),
+    alpaca = read_any(args.alpaca)
+    res = correct.run(alpaca, read_any(args.clone_proportions), read_any(args.wgd_calls),
                       read_any(args.tree), args.min_quality)
+    if alpaca.height and not res["wgd_ratios_corrected"].height:
+        # 2026-12-18: every tumour skipped ("no tree": empty tx_data alpaca_wgd_ratios) wrote an empty
+        # wgd_ratios_corrected.tsv and tx_data failed later with "empty CSV". Stop here with the reason.
+        why = res["skipped"].group_by("reason").len().sort("len", descending=True)
+        raise SystemExit(
+            f"correction: 0 of {alpaca['tumour_id'].n_unique()} ALPACA tumours could be processed; "
+            "nothing written. Skipped by reason:\n"
+            + "\n".join(f"  {n:>5}  {r}" for r, n in why.iter_rows())
+            + "\n  'no tree': --tree has none of these tumours (is tx_data alpaca_wgd_ratios empty?)"
+            "\n  'no WGD calls': --wgd-calls has none of these tumour_ids")
     args.out.mkdir(parents=True, exist_ok=True)
     res["alpaca_corrected"].write_parquet(args.out / "alpaca_corrected.parquet")
     res["ccd_corrected"] = ccd.ccd_corrected(res["alpaca_corrected"])

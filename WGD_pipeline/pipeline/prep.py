@@ -136,6 +136,19 @@ def missing_tables(cfg: dict) -> list[str]:
     return [f"{table(cfg, k)}: {what}" for k, what in need.items() if not (tx / f"{table(cfg, k)}.parquet").exists()]
 
 
+def empty_tables(cfg: dict) -> list[str]:
+    """Input tables that exist but have no rows. 2026-12-18: tx_data wrote an empty alpaca_wgd_ratios
+    (no ALPACA wgd_ratio_scores.csv files), every tumour lost its tree, and the run 'finished' with
+    nothing corrected. An empty input is a broken build, not a cohort with no tumours."""
+    tx = path(cfg, cfg["tx_data"]["dir"])
+    out = []
+    for k, what in INPUTS.items():
+        p = tx / f"{table(cfg, k)}.parquet"
+        if p.exists() and pl.scan_parquet(p).select(pl.len()).collect().item() == 0:
+            out.append(f"{table(cfg, k)}: {what} (0 rows; check the tx_data build log and _build_report.txt)")
+    return out
+
+
 def check(cfg: dict) -> list[str]:
     problems = []
     for key in ("run.out_dir", "tx_data.dir", "pgdd.src", "pgdd.rscript", "wgd.quality_cutoff", "correction.min_quality"):
@@ -157,6 +170,7 @@ def check(cfg: dict) -> list[str]:
                 problems.append(f"pgdd.src {caller.parent.parent} does not know settings {old}: use "
                                 "amf71/ParallelGDDetect at cb0437b or later (bootstrap/stability arguments)")
         problems += [f"tx_data table missing: {m}" for m in missing_tables(cfg)]
+        problems += [f"tx_data table empty: {m}" for m in empty_tables(cfg)]
         if cfg.get("qc", {}).get("enabled"):
             q = cfg["qc"].get("manual_qc_table")
             if not q or not path(cfg, q).is_file():

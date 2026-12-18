@@ -226,3 +226,17 @@ def test_full_run_completes_with_failing_tumours(tmp_path):
     calls = pl.read_csv(run / "wgd" / "05_table" / "wgd_calls.tsv", separator="\t", null_values=["NA"])
     assert set(calls["tumour_id"]) == {"SYN0001-Tumour1"}
     assert "2 tumour(s) left out of the run" in r.stdout
+
+
+@pytest.mark.parametrize("cohort", COHORTS)
+def test_check_lists_empty_tables(tmp_path, cohort):
+    """2026-12-18: an empty alpaca_wgd_ratios in tx_data gave every tumour 'no tree' and an empty correction."""
+    fixture(tmp_path, cohort)
+    t = tables(cohort)
+    cfg = prep.load(config(tmp_path, cohort))
+    assert not [p for p in prep.check(cfg) if "empty" in p]
+    p = tmp_path / "tx" / f"{t['alpaca_wgd_ratios']}.parquet"
+    p_df = pl.read_parquet(p)
+    p_df.clear().write_parquet(p)
+    probs = [p for p in prep.check(cfg) if "empty" in p]
+    assert len(probs) == 1 and probs[0].startswith(f"tx_data table empty: {t['alpaca_wgd_ratios']}: ")

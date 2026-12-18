@@ -154,3 +154,25 @@ def test_ratio_port_matches_alpaca_on_tx_data():
         assert m.height == r.height
         for k in ("ratio_A", "ratio_B", "ratio_total", "weight_sum_A"):
             assert (m[k] - m[f"{k}_ref"]).abs().max() < 1e-9, (t, k)
+
+
+def test_cli_stops_when_no_tumour_can_be_processed(tmp_path):
+    """2026-12-18: an empty --tree made every tumour 'no tree' and wrote an empty wgd_ratios_corrected.tsv."""
+    import subprocess
+    import sys
+
+    a, cp, w = tmp_path / "a.parquet", tmp_path / "cp.parquet", tmp_path / "w.tsv"
+    alpaca(ALPACA).write_parquet(a)
+    props({"clone5": 0.5, "clone6": 0.5}).write_parquet(cp)
+    calls(PARENT, GDS).write_csv(w, separator="\t")
+    empty_tree = tmp_path / "tree.parquet"
+    pl.DataFrame(schema={"tumour_id": pl.String, "clone": pl.String, "parent": pl.String}).write_parquet(empty_tree)
+    script = Path(__file__).resolve().parents[1] / "scripts" / "correct_alpaca.py"
+    args = [sys.executable, str(script), "--alpaca", str(a), "--clone-proportions", str(cp),
+            "--wgd-calls", str(w), "--out", str(tmp_path / "out")]
+    r = subprocess.run([*args, "--tree", str(empty_tree)], capture_output=True, text=True)
+    assert r.returncode != 0 and "0 of 1 ALPACA tumours" in r.stderr and "no tree" in r.stderr
+    assert not (tmp_path / "out" / "wgd_ratios_corrected.tsv").exists()
+    ok = subprocess.run([*args, "--tree", str(w)], capture_output=True, text=True)
+    assert ok.returncode == 0, ok.stderr
+    assert pl.read_csv(tmp_path / "out" / "wgd_ratios_corrected.tsv", separator="\t").height == 3
